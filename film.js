@@ -57,7 +57,7 @@ skyDome.renderOrder = -10; skyDome.frustumCulled = false; scene.add(skyDome);
 const sea = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshStandardMaterial({ color: 0x07131c, roughness: 0.34, metalness: 0.28 }));
 sea.rotation.x = -Math.PI / 2; sea.position.y = -0.03; sea.receiveShadow = true; scene.add(sea);
 // small rock island (the camera stays over the sea, never over a long shore)
-const island = add(new THREE.CylinderGeometry(3.0, 3.6, 1.6, 24), mat(0x2a221a, 0.95), 0, -0.30, 3.4); island.castShadow = false;
+const island = add(new THREE.CylinderGeometry(3.0, 3.6, 1.6, 24), mat(0x1e1813, 0.95), 0, -0.30, 3.4); island.castShadow = false;
 for (let i = 0; i < 10; i++) {
   const r = 0.14 + 0.34 * hash(i + 1), a = (i / 10) * Math.PI * 2 + 0.3, rad = 2.35 + 0.55 * hash(i + 11);
   add(new THREE.DodecahedronGeometry(r, 0), mat(0x332a22, 0.95), Math.cos(a) * rad, 0.50 + r * 0.42, 3.4 + Math.sin(a) * rad);
@@ -83,7 +83,7 @@ add(new THREE.CylinderGeometry(0.62, 0.50, 0.12, 32), mat(0x2a2a2e, 0.5, 0.4), 0
 add(new THREE.CylinderGeometry(0.48, 0.48, 0.62, 32, 1, true), new THREE.MeshStandardMaterial({ color: 0xcfe0e8, roughness: 0.1, metalness: 0.1, transparent: true, opacity: 0.35, side: THREE.DoubleSide }), 0, 4.5, 0, light);
 add(new THREE.CylinderGeometry(0.62, 0.50, 0.12, 32), mat(0x2a2a2e, 0.5, 0.4), 0, 4.82, 0, light);
 add(new THREE.ConeGeometry(0.55, 0.45, 32), mat(0x3a2a24, 0.6), 0, 5.18, 0, light);
-for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2; add(new THREE.CylinderGeometry(0.02, 0.02, 0.18, 8), mat(0x2a2a2e, 0.4, 0.5), Math.cos(a) * 0.55, 4.27, Math.sin(a) * 0.55, light); }
+for (let i = 0; i < 16; i++) { const a = ((i + 0.5) / 16) * Math.PI * 2; add(new THREE.CylinderGeometry(0.02, 0.02, 0.18, 8), mat(0x2a2a2e, 0.4, 0.5), Math.cos(a) * 0.55, 4.27, Math.sin(a) * 0.55, light); }
 add(new THREE.BoxGeometry(0.16, 0.30, 0.04), mat(0x3a2a22, 0.7), 0, 0.50, 0.53, light);            // door on the plinth
 const windowMat = new THREE.MeshBasicMaterial({ color: 0x201008 });
 add(new THREE.BoxGeometry(0.10, 0.16, 0.03), windowMat, 0, 2.55, 0.455, light);                    // small window (warms when lit)
@@ -146,8 +146,8 @@ function pose(t) {
   const rise = easeInOut(seg(t, 0, total));
 
   // lantern practicals
-  bulbMat.color.setScalar(0.06 + 6 * on);
-  haloMat.opacity = 0.45 * on;
+  bulbMat.color.setRGB(0.06 + 6 * on, 0.04 + 4.2 * on, 0.02 + 2.0 * on);
+  haloMat.opacity = 0.42 * on;
   lampLight.intensity = 4 * on;
   lampPoint.intensity = 3.5 * on;
   windowMat.color.setRGB(0.02 + 1.4 * on, 0.01 + 0.8 * on, 0.005 + 0.3 * on);
