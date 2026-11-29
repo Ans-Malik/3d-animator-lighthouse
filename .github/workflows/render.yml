@@ -100,6 +100,7 @@ jobs:
           done
           cat list.txt
           ffmpeg -y -v error -f concat -safe 0 -i list.txt -c copy out_video.mp4
+          mkdir -p out
           ffmpeg -y -v error -i out_video.mp4 -i sound/mix_final.wav \
             -map 0:v:0 -map 1:a:0 -c:v copy -c:a aac -b:a 256k -shortest \
             -movflags +faststart out/final_tmp.mp4
