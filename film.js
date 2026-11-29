@@ -54,7 +54,7 @@ const skyDome = new THREE.Mesh(new THREE.SphereGeometry(45, 48, 24), new THREE.S
 skyDome.renderOrder = -10; skyDome.frustumCulled = false; scene.add(skyDome);
 
 // ---------- sea + island + rocks ----------
-const sea = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshStandardMaterial({ color: 0x07131c, roughness: 0.28, metalness: 0.40 }));
+const sea = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshStandardMaterial({ color: 0x07131c, roughness: 0.34, metalness: 0.28 }));
 sea.rotation.x = -Math.PI / 2; sea.position.y = -0.03; sea.receiveShadow = true; scene.add(sea);
 // small rock island (the camera stays over the sea, never over a long shore)
 const island = add(new THREE.CylinderGeometry(3.0, 3.6, 1.6, 24), mat(0x2a221a, 0.95), 0, -0.30, 3.4); island.castShadow = false;
@@ -62,6 +62,15 @@ for (let i = 0; i < 10; i++) {
   const r = 0.14 + 0.34 * hash(i + 1), a = (i / 10) * Math.PI * 2 + 0.3, rad = 2.35 + 0.55 * hash(i + 11);
   add(new THREE.DodecahedronGeometry(r, 0), mat(0x332a22, 0.95), Math.cos(a) * rad, 0.50 + r * 0.42, 3.4 + Math.sin(a) * rad);
 }
+// soft contact patch so the tower sits on the rock
+const contactCanvas = document.createElement('canvas'); contactCanvas.width = contactCanvas.height = 128;
+const cc = contactCanvas.getContext('2d');
+const cgrad = cc.createRadialGradient(64, 64, 8, 64, 64, 64);
+cgrad.addColorStop(0, 'rgba(0,0,0,0.65)'); cgrad.addColorStop(0.6, 'rgba(0,0,0,0.35)'); cgrad.addColorStop(1, 'rgba(0,0,0,0)');
+cc.fillStyle = cgrad; cc.fillRect(0, 0, 128, 128);
+const contactTex = new THREE.CanvasTexture(contactCanvas);
+const contact = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 2.6), new THREE.MeshBasicMaterial({ map: contactTex, transparent: true, depthWrite: false }));
+contact.rotation.x = -Math.PI / 2; contact.position.set(0, 0.505, 3.4); scene.add(contact);
 
 // ---------- lighthouse (lathe tower + red band + gallery + glass + roof + railing) ----------
 const light = new THREE.Group(); light.name = 'lighthouse'; light.position.set(0, 0.50, 3.4); scene.add(light);
@@ -113,7 +122,8 @@ scene.add(new THREE.AmbientLight(0x223044, 0.22));
 const glintCanvas = document.createElement('canvas'); glintCanvas.width = 128; glintCanvas.height = 256;
 const gg = glintCanvas.getContext('2d');
 const vgrad = gg.createLinearGradient(0, 0, 0, 256);
-vgrad.addColorStop(0, 'rgba(255,190,120,0.55)'); vgrad.addColorStop(0.35, 'rgba(255,150,90,0.22)'); vgrad.addColorStop(1, 'rgba(255,120,60,0)');
+vgrad.addColorStop(0, 'rgba(255,190,120,0)'); vgrad.addColorStop(0.12, 'rgba(255,190,120,0.50)');
+vgrad.addColorStop(0.4, 'rgba(255,150,90,0.20)'); vgrad.addColorStop(1, 'rgba(255,120,60,0)');
 gg.fillStyle = vgrad; gg.fillRect(0, 0, 128, 256);
 const hgrad2 = gg.createLinearGradient(0, 0, 128, 0);
 hgrad2.addColorStop(0, 'rgba(0,0,0,0)'); hgrad2.addColorStop(0.5, 'rgba(0,0,0,1)'); hgrad2.addColorStop(1, 'rgba(0,0,0,0)');
@@ -143,7 +153,7 @@ function pose(t) {
   windowMat.color.setRGB(0.02 + 1.4 * on, 0.01 + 0.8 * on, 0.005 + 0.3 * on);
 
   // sun rises: warmer + stronger; sky lifts
-  sun.intensity = 1.0 + 2.0 * rise;
+  sun.intensity = 1.0 + 1.2 * rise;
   sun.color.setHSL(0.065 + 0.012 * rise, 0.75, 0.55 + 0.12 * rise);
   sky.intensity = 0.50 + 0.10 * rise;
   rim.intensity = 0.50 + 0.12 * rise;
@@ -151,8 +161,8 @@ function pose(t) {
   skyU.mid.value.setHSL(0.93, 0.50, 0.10 + 0.10 * rise);
   skyU.bot.value.setHSL(0.065, 0.68, 0.24 + 0.20 * rise);
   skyU.glow.value = rise;
-  scene.fog.color.copy(skyU.bot.value).lerp(skyU.mid.value, 0.45);
-  glintMat.opacity = 0.25 + 0.35 * rise;
+  scene.fog.color.copy(skyU.bot.value);
+  glintMat.opacity = 0.20 + 0.30 * rise;
 
   // dust drifts slowly (pure function of t)
   for (let i = 0; i < DUST; i++) {
@@ -253,7 +263,7 @@ export function renderAt(t, n = 1) {
   }
   bloom.render(renderer, accum, accum, 0, false);
   grade.material.uniforms.seed.value = (t * 30) % 97;
-  grade.material.uniforms.exposure.value = 0.75 * smooth(seg(t, 0, 0.35)) * (1 - smooth(seg(t, total - 0.25, total)));
+  grade.material.uniforms.exposure.value = 0.72 * smooth(seg(t, 0, 0.35)) * (1 - smooth(seg(t, total - 0.25, total)));
   renderer.setRenderTarget(null); grade.render(renderer);
 }
 window.renderAt = renderAt; window.total = total;
