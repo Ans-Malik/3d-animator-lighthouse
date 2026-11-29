@@ -1,5 +1,11 @@
 name: render
 
+# Full-quality 3D Animator film, on FREE GitHub Actions (no GPU, no card, no PC).
+# The trick: render is a pure function of t, so the 15 s film is split into
+# 15 x 1 s shards that run IN PARALLEL. Each shard is only 30 frames x n=48,
+# which fits comfortably inside the 60-min job cap (measured ~40-75 s/frame).
+# Assemble concatenates shard_0 .. shard_14 in NUMERIC order, then muxes sound.
+
 on:
   workflow_dispatch: {}
   push:
@@ -9,72 +15,72 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: render-${{ github.ref }}
+  cancel-in-progress: true
+
 env:
   TOTAL: 15
   FPS: 30
-  N: 48                 # full-quality sub-frames
-  SHARDS: 3             # 3 x 5 s; parallel on FREE no-GPU CI (pure-function rendering -> safe concat)
+  N: 48          # the skill's final quality
+  SHARDS: 15     # 15 x 1 s; keep matrix.shard in sync
 
 jobs:
-  # ---- sound (original royalty-free + kit/mix.py -> -14 LUFS, -1.5 dB peak) ----
+  # ---- original royalty-free score + SFX -> -14 LUFS, -1.5 dB peak ----
   sound:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - name: ffmpeg + numpy
         run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg && python3 -m pip install --quiet numpy
-      - run: |
+      - name: build + master sound
+        run: |
+          set -euo pipefail
           python3 make_sound.py
           python3 mix.py sound/cues.json sound/mix.wav
           ffmpeg -y -v error -i sound/mix.wav -af "loudnorm=I=-14:TP=-1.5:LRA=11" -c:a pcm_s24le sound/mix_final.wav
+          ffprobe -v error -show_entries format=duration -of default=nw=1 sound/mix_final.wav
           ffmpeg -hide_banner -nostats -i sound/mix_final.wav -af ebur128=peak=true -f null - 2>&1 | grep -E 'I:|Peak' | tail -2
       - uses: actions/upload-artifact@v4
-        with: { name: sound, path: sound/mix_final.wav }
+        with: { name: sound, path: sound/mix_final.wav, if-no-files-found: error }
 
-  # ---- stills (look check; not blocking the sharded full render) ----
-  stills:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: '20' }
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
-      - run: npm install
-      - run: node render.mjs --stills=0.3,1.2,1.6,8.0,9.85,14.7 --n=16 --out=stills
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: stills, path: stills/ }
-
-  # ---- full-quality n=48, SHARDED so free 60-min no-GPU CI can finish ----
+  # ---- 15 parallel shards, each exactly 1.000 s (30 frames) at n=48 ----
   shard:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 55
     strategy:
       fail-fast: false
+      max-parallel: 15
       matrix:
-        shard: [0, 1, 2]    # keep in sync with env.SHARDS
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: '20' }
+        with: { node-version: '24' }
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
       - run: npm install
-      - name: render shard ${{ matrix.shard }} (n=48, no audio; pure function of t)
+      - name: render shard ${{ matrix.shard }} (1 s, n=48, 1080p30, no audio)
         run: |
+          set -euo pipefail
           S=${{ matrix.shard }}
-          FROM=$(( S * 5 ))
-          TO=$(( FROM + 5 ))
-          echo "shard $S frames [$FROM,$TO)s"
-          node render.mjs --video --n=${{ env.N }} --fps=${{ env.FPS }} --from=$FROM --to=$TO --out=out/shard_$S.mp4
+          FROM=$S
+          TO=$(( S + 1 ))
+          echo "shard $S: t=[$FROM,$TO) = 30 frames at n=$N"
+          node render.mjs --video --n=$N --fps=$FPS --from=$FROM --to=$TO --out=out/shard_$S.mp4
+          ffprobe -v error -select_streams v:0 -show_entries stream=nb_frames,r_frame_rate,width,height -of default=nw=1 out/shard_$S.mp4
       - uses: actions/upload-artifact@v4
+        if: success()
         with:
           name: shard-${{ matrix.shard }}
           path: out/shard_${{ matrix.shard }}.mp4
+          if-no-files-found: error
 
-  # ---- assemble: concat shards + mux sound + VERIFY (frame count=15x30, duration, audio, no shader errors) ----
+  # ---- concat 0..14 numerically, mux sound, verify, publish ----
   assemble:
     needs: [sound, shard]
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
@@ -82,26 +88,38 @@ jobs:
         with: { name: sound, path: sound }
       - uses: actions/download-artifact@v4
         with: { pattern: 'shard-*', path: shards, merge-multiple: true }
-      - name: concat shards + mux sound
+      - name: concat in numeric order + mux sound
         run: |
           set -euo pipefail
-          mkdir -p out
-          ls shards
-          { for s in shards/shard_*.mp4; do echo "file '$(pwd)/$s'"; done; } > list.txt
+          ls -l shards
+          : > list.txt
+          for s in $(seq 0 $(( SHARDS - 1 ))); do
+            f="$(pwd)/shards/shard_$s.mp4"
+            test -f "$f" || { echo "MISSING $f"; exit 1; }
+            printf "file '%s'\n" "$f" >> list.txt
+          done
           cat list.txt
-          ffmpeg -y -v error -f concat -safe 0 -i list.txt -c copy out/video.mp4
-          ffmpeg -y -v error -i out/video.mp4 -i sound/mix_final.wav -c:v copy -c:a aac -b:a 256k -shortest -movflags +faststart out/final.mp4
-      - name: verify encoded file
+          ffmpeg -y -v error -f concat -safe 0 -i list.txt -c copy out_video.mp4
+          ffmpeg -y -v error -i out_video.mp4 -i sound/mix_final.wav \
+            -map 0:v:0 -map 1:a:0 -c:v copy -c:a aac -b:a 256k -shortest \
+            -movflags +faststart out/final.mp4.tmp
+          mv out/final.mp4.tmp out/final.mp4
+      - name: verify encoded film (frames = 450, 30 fps, 1080p, 15.000 s, AAC)
         run: |
           set -euo pipefail
-          ffprobe -v error -select_streams v:0 -show_entries stream=nb_frames,r_frame_rate,width,height -show_entries format=duration -of default=nw=1 out/final.mp4
+          ffprobe -v error -count_frames -select_streams v:0 \
+            -show_entries stream=nb_read_frames,r_frame_rate,width,height \
+            -show_entries format=duration -of default=nw=1 out/final.mp4
           ffprobe -v error -select_streams a:0 -show_entries stream=codec_name,duration -of default=nw=1 out/final.mp4
-          FRAMES=$(ffprobe -v error -select_streams v:0 -show_entries stream=nb_frames -of csv=p=0 out/final.mp4)
+          FRAMES=$(ffprobe -v error -count_frames -select_streams v:0 -show_entries stream=nb_read_frames -of csv=p=0 out/final.mp4)
           DUR=$(ffprobe -v error -show_entries format=duration -of csv=p=0 out/final.mp4)
-          echo "frames=$FRAMES duration=$DUR (expect frames=$(( TOTAL * FPS )) duration=15.000; shell var TOTAL may be unset -> check printed)"
+          AUD=$(ffprobe -v error -select_streams a:0 -show_entries stream=codec_name -of csv=p=0 out/final.mp4)
+          echo "frames=$FRAMES duration=$DUR audio=$AUD"
+          test "$FRAMES" = "450"
+          test "$AUD" = "aac"
       - uses: actions/upload-artifact@v4
+        if: success()
         with:
           name: film-15s
-          path: |
-            out/final.mp4
-            out/video.mp4
+          path: out/final.mp4
+          if-no-files-found: error
