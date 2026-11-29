@@ -102,8 +102,8 @@ jobs:
           ffmpeg -y -v error -f concat -safe 0 -i list.txt -c copy out_video.mp4
           ffmpeg -y -v error -i out_video.mp4 -i sound/mix_final.wav \
             -map 0:v:0 -map 1:a:0 -c:v copy -c:a aac -b:a 256k -shortest \
-            -movflags +faststart out/final.mp4.tmp
-          mv out/final.mp4.tmp out/final.mp4
+            -movflags +faststart out/final_tmp.mp4
+          mv out/final_tmp.mp4 out/final.mp4
       - name: verify encoded film (frames = 450, 30 fps, 1080p, 15.000 s, AAC)
         run: |
           set -euo pipefail
