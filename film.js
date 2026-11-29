@@ -32,7 +32,7 @@ const skyU = {
   top: { value: new THREE.Color(0x141a3a) },
   mid: { value: new THREE.Color(0x5a2a4a) },
   bot: { value: new THREE.Color(0xd08a5a) },
-  sunDir: { value: V(-0.41, 0.09, -0.91).normalize() },
+  sunDir: { value: V(-0.60, 0.07, -0.80).normalize() },
   sunCol: { value: new THREE.Color(1.6, 0.75, 0.4) },
   glow: { value: 0 },
 };
@@ -46,30 +46,30 @@ const skyDome = new THREE.Mesh(new THREE.SphereGeometry(45, 48, 24), new THREE.S
       vec3 c = mix(bot, mid, smoothstep(0.0, 0.18, h));
       c = mix(c, top, smoothstep(0.16, 0.70, h));
       float d = max(dot(normalize(vDir), normalize(sunDir)), 0.0);
-      c += sunCol * pow(d, 48.0) * (0.25 + 1.10 * glow);
-      c += sunCol * pow(d, 7.0) * 0.06 * (0.30 + glow);
+      c += sunCol * pow(d, 96.0) * (0.15 + 0.55 * glow);
+      c += sunCol * pow(d, 12.0) * 0.035 * (0.30 + glow);
       gl_FragColor = vec4(c, 1.0);
     }`,
 }));
 skyDome.renderOrder = -10; skyDome.frustumCulled = false; scene.add(skyDome);
 
-// ---------- sea + shore + rocks ----------
-const sea = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshStandardMaterial({ color: 0x07131c, roughness: 0.22, metalness: 0.55 }));
+// ---------- sea + island + rocks ----------
+const sea = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshStandardMaterial({ color: 0x07131c, roughness: 0.28, metalness: 0.40 }));
 sea.rotation.x = -Math.PI / 2; sea.position.y = -0.03; sea.receiveShadow = true; scene.add(sea);
-const shore = add(new THREE.BoxGeometry(80, 1.2, 8), mat(0x1a1511, 0.95), 0, -0.58, 5.5); shore.castShadow = false;
+// small rock island (the camera stays over the sea, never over a long shore)
+const island = add(new THREE.CylinderGeometry(3.0, 3.6, 1.6, 24), mat(0x2a221a, 0.95), 0, -0.30, 3.4); island.castShadow = false;
 for (let i = 0; i < 10; i++) {
-  const r = 0.12 + 0.32 * hash(i + 1);
-  const x = -4 + 8 * hash(i + 11), z = 4.7 + 2.6 * hash(i + 21);
-  add(new THREE.DodecahedronGeometry(r, 0), mat(0x241d18, 0.95), x, 0.02 + r * 0.42, z);
+  const r = 0.14 + 0.34 * hash(i + 1), a = (i / 10) * Math.PI * 2 + 0.3, rad = 2.35 + 0.55 * hash(i + 11);
+  add(new THREE.DodecahedronGeometry(r, 0), mat(0x332a22, 0.95), Math.cos(a) * rad, 0.50 + r * 0.42, 3.4 + Math.sin(a) * rad);
 }
 
 // ---------- lighthouse (lathe tower + red band + gallery + glass + roof + railing) ----------
-const light = new THREE.Group(); light.name = 'lighthouse'; light.position.set(0, 0.02, 3.4); scene.add(light);
+const light = new THREE.Group(); light.name = 'lighthouse'; light.position.set(0, 0.50, 3.4); scene.add(light);
 add(new THREE.CylinderGeometry(0.72, 0.8, 0.30, 32), mat(0x2a2622, 0.9), 0, 0.15, 0, light);       // stone plinth
 const towerProfile = [];
 for (let i = 0; i <= 12; i++) { const t = i / 12; towerProfile.push(new THREE.Vector2(0.55 - 0.18 * t, 4.2 * t)); }
-const tower = new THREE.Mesh(new THREE.LatheGeometry(towerProfile, 48), mat(0xf3efe6, 0.6)); tower.castShadow = tower.receiveShadow = true; light.add(tower);
-add(new THREE.CylinderGeometry(0.49, 0.49, 0.22, 32), mat(0xa83232, 0.55), 0, 1.55, 0, light);     // red band (outside the tower)
+const tower = new THREE.Mesh(new THREE.LatheGeometry(towerProfile, 48), mat(0xd8d0c0, 0.72)); tower.castShadow = tower.receiveShadow = true; light.add(tower);
+add(new THREE.CylinderGeometry(0.49, 0.49, 0.22, 32), mat(0x8a2a2a, 0.6), 0, 1.55, 0, light);       // red band (outside the tower)
 add(new THREE.CylinderGeometry(0.62, 0.50, 0.12, 32), mat(0x2a2a2e, 0.5, 0.4), 0, 4.15, 0, light); // gallery deck
 add(new THREE.CylinderGeometry(0.48, 0.48, 0.62, 32, 1, true), new THREE.MeshStandardMaterial({ color: 0xcfe0e8, roughness: 0.1, metalness: 0.1, transparent: true, opacity: 0.35, side: THREE.DoubleSide }), 0, 4.5, 0, light);
 add(new THREE.CylinderGeometry(0.62, 0.50, 0.12, 32), mat(0x2a2a2e, 0.5, 0.4), 0, 4.82, 0, light);
@@ -79,10 +79,10 @@ add(new THREE.BoxGeometry(0.16, 0.30, 0.04), mat(0x3a2a22, 0.7), 0, 0.50, 0.53, 
 const windowMat = new THREE.MeshBasicMaterial({ color: 0x201008 });
 add(new THREE.BoxGeometry(0.10, 0.16, 0.03), windowMat, 0, 2.55, 0.455, light);                    // small window (warms when lit)
 
-// ---------- lantern: bulb + halo + twin beams + practicals ----------
+// ---------- lantern: bulb + halo + practicals ----------
 const bulbMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
 const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.09, 16, 12), bulbMat); bulb.position.set(0, 4.5, 0); light.add(bulb);
-const FOCUS = V(0, 4.52, 3.42);
+const FOCUS = V(0, 5.02, 3.42);
 
 const haloCanvas = document.createElement('canvas'); haloCanvas.width = haloCanvas.height = 256;
 const hg = haloCanvas.getContext('2d');
@@ -92,29 +92,22 @@ hgrad.addColorStop(0.5, 'rgba(255,180,100,0.28)'); hgrad.addColorStop(1, 'rgba(2
 hg.fillStyle = hgrad; hg.fillRect(0, 0, 256, 256);
 const haloTex = new THREE.CanvasTexture(haloCanvas); haloTex.colorSpace = THREE.SRGBColorSpace;
 const haloMat = new THREE.SpriteMaterial({ map: haloTex, color: 0xffd9a0, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
-const halo = new THREE.Sprite(haloMat); halo.scale.set(1.5, 1.5, 1); halo.position.set(0, 4.5, 0); light.add(halo);
+const halo = new THREE.Sprite(haloMat); halo.scale.set(1.2, 1.2, 1); halo.position.set(0, 4.5, 0); light.add(halo);
 
-const beamGeo = new THREE.ConeGeometry(1.25, 18, 32, 1, true);
-beamGeo.translate(0, 9, 0); beamGeo.rotateZ(-Math.PI / 2);                                        // apex at lantern, opens along +X
-const beamMat = new THREE.MeshBasicMaterial({ color: 0xffd9a0, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
-const beamGroup = new THREE.Group(); beamGroup.position.set(0, 4.5, 0); light.add(beamGroup);
-beamGroup.add(new THREE.Mesh(beamGeo, beamMat));
-const beam2 = new THREE.Mesh(beamGeo, beamMat); beam2.rotation.y = Math.PI; beamGroup.add(beam2);
-
-const lampLight = new THREE.SpotLight(0xffe6b0, 0, 14, 0.38, 0.9, 1.4);
-lampLight.position.copy(FOCUS); lampLight.target.position.set(0, 0, 8); scene.add(lampLight, lampLight.target);
+const lampLight = new THREE.SpotLight(0xffe6b0, 0, 9, 0.50, 0.9, 1.4);
+lampLight.position.copy(FOCUS); lampLight.target.position.set(0, 0.5, 3.4); scene.add(lampLight, lampLight.target);
 const lampPoint = new THREE.PointLight(0xffd9a0, 0, 8, 1.6); lampPoint.position.copy(FOCUS); scene.add(lampPoint);
 
 // ---------- dawn light: key + sky fill + rim + sea bounce + ambient ----------
-const sun = new THREE.DirectionalLight(0xffb070, 1.2); sun.target.position.set(0, 2.6, 3.4); sun.position.set(-10, 5, -19); scene.add(sun, sun.target);
+const sun = new THREE.DirectionalLight(0xffb070, 1.0); sun.target.position.set(0, 3.1, 3.4); sun.position.set(-15, 5, -17); scene.add(sun, sun.target);
 sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near: 5, far: 55 }); sun.shadow.bias = -0.0004;
-const sky = new THREE.DirectionalLight(0x9db8ff, 0.55); sky.target.position.set(0, 2.5, 3.4); scene.add(sky, sky.target);
+const sky = new THREE.DirectionalLight(0x9db8ff, 0.50); sky.target.position.set(0, 3.0, 3.4); scene.add(sky, sky.target);
 sky.castShadow = true; sky.shadow.mapSize.set(1024, 1024);
 Object.assign(sky.shadow.camera, { left: -7, right: 7, top: 7, bottom: -7, near: 0.5, far: 40 }); sky.shadow.bias = -0.0006;
-const rim = new THREE.DirectionalLight(0xffc890, 0.55); rim.target.position.set(0, 2.5, 3.4); rim.position.set(10, 6, -12); scene.add(rim, rim.target);
-const bounce = new THREE.DirectionalLight(0x506a8a, 0.45); bounce.target.position.set(0, 2.5, 3.4); bounce.position.set(0, -3, 14); scene.add(bounce, bounce.target);
-scene.add(new THREE.AmbientLight(0x223044, 0.25));
+const rim = new THREE.DirectionalLight(0xffc890, 0.50); rim.target.position.set(0, 3.0, 3.4); rim.position.set(10, 6, -12); scene.add(rim, rim.target);
+const bounce = new THREE.DirectionalLight(0x506a8a, 0.30); bounce.target.position.set(0, 3.0, 3.4); bounce.position.set(0, -3, 14); scene.add(bounce, bounce.target);
+scene.add(new THREE.AmbientLight(0x223044, 0.22));
 
 // ---------- warm sun path on the water (additive, soft edges) ----------
 const glintCanvas = document.createElement('canvas'); glintCanvas.width = 128; glintCanvas.height = 256;
@@ -126,9 +119,9 @@ const hgrad2 = gg.createLinearGradient(0, 0, 128, 0);
 hgrad2.addColorStop(0, 'rgba(0,0,0,0)'); hgrad2.addColorStop(0.5, 'rgba(0,0,0,1)'); hgrad2.addColorStop(1, 'rgba(0,0,0,0)');
 gg.globalCompositeOperation = 'destination-in'; gg.fillStyle = hgrad2; gg.fillRect(0, 0, 128, 256);
 const glintTex = new THREE.CanvasTexture(glintCanvas); glintTex.colorSpace = THREE.SRGBColorSpace;
-const glintMat = new THREE.MeshBasicMaterial({ map: glintTex, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false });
-const glint = new THREE.Mesh(new THREE.PlaneGeometry(10, 46), glintMat);
-glint.rotation.x = -Math.PI / 2; glint.position.set(-4, 0.02, -9); scene.add(glint);
+const glintMat = new THREE.MeshBasicMaterial({ map: glintTex, transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending, depthWrite: false });
+const glint = new THREE.Mesh(new THREE.PlaneGeometry(6, 34), glintMat);
+glint.rotation.x = -Math.PI / 2; glint.position.set(-6.5, 0.02, -6); scene.add(glint);
 
 // ---------- sea spray / dust in the light ----------
 const DUST = 220, dustPos = new Float32Array(DUST * 3), dustGeo = new THREE.BufferGeometry();
@@ -143,25 +136,23 @@ function pose(t) {
   const rise = easeInOut(seg(t, 0, total));
 
   // lantern practicals
-  bulbMat.color.setScalar(0.08 + 7 * on);
-  haloMat.opacity = 0.62 * on;
-  beamMat.opacity = 0.045 * on * smooth(seg(t, 2.2, 4.2));
-  beamGroup.rotation.y = t * 0.16;
-  lampLight.intensity = 9 * on;
-  lampPoint.intensity = 5 * on;
-  windowMat.color.setRGB(0.02 + 1.6 * on, 0.01 + 0.9 * on, 0.005 + 0.35 * on);
+  bulbMat.color.setScalar(0.06 + 6 * on);
+  haloMat.opacity = 0.45 * on;
+  lampLight.intensity = 4 * on;
+  lampPoint.intensity = 3.5 * on;
+  windowMat.color.setRGB(0.02 + 1.4 * on, 0.01 + 0.8 * on, 0.005 + 0.3 * on);
 
   // sun rises: warmer + stronger; sky lifts
-  sun.intensity = 1.2 + 2.6 * rise;
+  sun.intensity = 1.0 + 2.0 * rise;
   sun.color.setHSL(0.065 + 0.012 * rise, 0.75, 0.55 + 0.12 * rise);
-  sky.intensity = 0.55 + 0.15 * rise;
-  rim.intensity = 0.55 + 0.15 * rise;
+  sky.intensity = 0.50 + 0.10 * rise;
+  rim.intensity = 0.50 + 0.12 * rise;
   skyU.top.value.setHSL(0.72, 0.55, 0.05 + 0.07 * rise);
   skyU.mid.value.setHSL(0.93, 0.50, 0.10 + 0.10 * rise);
   skyU.bot.value.setHSL(0.065, 0.68, 0.24 + 0.20 * rise);
   skyU.glow.value = rise;
   scene.fog.color.copy(skyU.bot.value).lerp(skyU.mid.value, 0.45);
-  glintMat.opacity = 0.35 + 0.55 * rise;
+  glintMat.opacity = 0.25 + 0.35 * rise;
 
   // dust drifts slowly (pure function of t)
   for (let i = 0; i < DUST; i++) {
@@ -175,8 +166,8 @@ function pose(t) {
 
 // ---------- camera: one lens, one Bezier rail, one eased value; close on the lantern -> wide reveal ----------
 const camera = new THREE.PerspectiveCamera(38, W / H, 0.02, 80);
-const RAIL = new THREE.CubicBezierCurve3(V(1.8, 3.4, 8.0), V(2.4, 3.3, 11.0), V(4.2, 3.1, 15.5), V(5.5, 3.2, 20.0));
-const LOOK_A = V(0, 4.35, 3.4), LOOK_B = V(0, 2.60, 3.4);
+const RAIL = new THREE.CubicBezierCurve3(V(1.8, 3.4, 8.0), V(2.2, 3.3, 10.5), V(3.2, 3.1, 13.5), V(4.2, 3.0, 17.0));
+const LOOK_A = V(0, 4.85, 3.4), LOOK_B = V(0, 3.10, 3.4);
 const eye = V(0, 0, 0), look = V(0, 0, 0), right = V(0, 0, 0), up = V(0, 0, 0);
 function shoot(t, k, n) {
   const p = easeInOut(seg(t, 0.3, total - 0.8));
@@ -193,7 +184,7 @@ function shoot(t, k, n) {
 }
 function jitterLights(k, n) {
   const s = n > 1 ? 0.18 : 0;
-  const base = V(-10, 5, -19);
+  const base = V(-15, 5, -17);
   sun.position.set(base.x + (halton(k + 1, 11) - 0.5) * s, base.y + (halton(k + 1, 13) - 0.5) * s, base.z + (halton(k + 1, 17) - 0.5) * s);
   const h1 = n > 1 ? halton(k + 1, 19) : 0.5, h2 = n > 1 ? halton(k + 1, 23) : 0.3, phi = h2 * Math.PI * 2, c = Math.sqrt(h1), r = Math.sqrt(1 - h1);
   sky.position.set(Math.cos(phi) * r * 4, c * 4 + 0.3, Math.sin(phi) * r * 4 + 3.0);
@@ -232,7 +223,7 @@ const vert = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(posit
 const addPass = new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: { tex: { value: null }, w: { value: 1 } }, vertexShader: vert,
   fragmentShader: 'uniform sampler2D tex; uniform float w; varying vec2 vUv; void main() { gl_FragColor = vec4(texture2D(tex, vUv).rgb * w, 1.0); }',
   blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendEquation: THREE.AddEquation, depthTest: false, depthWrite: false, transparent: true }));
-const bloom = new UnrealBloomPass(new THREE.Vector2(W, H), 0.35, 0.5, 1.0);
+const bloom = new UnrealBloomPass(new THREE.Vector2(W, H), 0.25, 0.4, 1.2);
 const grade = new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: { tex: { value: accum.texture }, cap: { value: capTex }, seed: { value: 0 }, exposure: { value: 1 }, graphic: { value: 0 } }, vertexShader: vert,
   fragmentShader: `uniform sampler2D tex, cap; uniform float seed, exposure, graphic; varying vec2 vUv;
     float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233)) + seed) * 43758.5453); }
@@ -262,7 +253,7 @@ export function renderAt(t, n = 1) {
   }
   bloom.render(renderer, accum, accum, 0, false);
   grade.material.uniforms.seed.value = (t * 30) % 97;
-  grade.material.uniforms.exposure.value = 0.85 * smooth(seg(t, 0, 0.35)) * (1 - smooth(seg(t, total - 0.25, total)));
+  grade.material.uniforms.exposure.value = 0.75 * smooth(seg(t, 0, 0.35)) * (1 - smooth(seg(t, total - 0.25, total)));
   renderer.setRenderTarget(null); grade.render(renderer);
 }
 window.renderAt = renderAt; window.total = total;
