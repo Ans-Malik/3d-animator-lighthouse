@@ -1,0 +1,10 @@
+node_modules/
+out/
+stills/
+stills_*/
+sound/
+seek/
+mix.wav
+*.bak
+__pycache__/
+.env

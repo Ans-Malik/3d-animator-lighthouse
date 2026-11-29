@@ -1,0 +1,78 @@
+name: render
+
+on:
+  workflow_dispatch: {}
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**.md'
+      - '.github/**'
+      - '.gitignore'
+
+permissions:
+  contents: read
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+
+      - name: install ffmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+
+      - name: npm install
+        # puppeteer downloads a Chrome build (~170 MB, once); on GitHub ubuntu-latest x86_64 this works.
+        run: npm install
+
+      - name: python deps for sound
+        run: python3 -m pip install --quiet numpy
+
+      # Rule: show before you spend -> stills first, then fast preview, then full.
+      - name: stills
+        run: node render.mjs --stills=0.3,1.6,2.5,4.8,5.3,8.0,12.0,14.7 --n=16 --out=stills
+
+      - name: build sound (original royalty-free + mix.py -> -14 LUFS, -1.5 dB peak)
+        run: |
+          python3 make_sound.py
+          python3 mix.py sound/cues.json sound/mix.wav
+          ffmpeg -y -v error -i sound/mix.wav -af "loudnorm=I=-14:TP=-1.5:LRA=11" -c:a pcm_s24le sound/mix_final.wav
+
+      # On FREE no-GPU CI (SwiftShader software WebGL) a full 450-frame n=48 pass won't fit in 60 min.
+      # Skill rule: software renders 'work but slowly; use --n=4'. Show a fast preview, then produce a
+      # verified 15 s MP4 at n=4. For full-quality n=48 use a GPU machine or shard frames (--from/--to).
+      - name: preview (n=4, timing) -- produce quickly-checkable timing artifact
+        run: node render.mjs --video --n=4 --fps=15 --out=out/preview.mp4
+
+      - name: final (n=4 + audio; n=48 needs GPU / sharding on free CI)
+        run: node render.mjs --video --n=4 --audio=sound/mix_final.wav --out=out/final.mp4
+
+      - name: verify encoded file (frame count = seconds x fps; duration; audio; no shader errors)
+        run: |
+          set -euo pipefail
+          echo "== ffprobe out/final.mp4 =="
+          ffprobe -v error -select_streams v:0 -show_entries stream=nb_frames,r_frame_rate,width,height -show_entries format=duration -of default=nw=1 out/final.mp4
+          echo "== audio stream =="
+          ffprobe -v error -select_streams a:0 -show_entries stream=codec_name,duration -of default=nw=1 out/final.mp4
+          echo "== loudness =="
+          ffmpeg -hide_banner -nostats -i sound/mix_final.wav -af ebur128=peak=true -f null - 2>&1 | grep -E 'I:|Peak' | tail -2
+          echo "== shader scan (expect nothing) =="
+          ! (node render.mjs --video --n=4 --from=4.0 --to=4.5 --out=out/_shadercheck.mp4 2>&1 | tee /dev/stderr | grep -i 'Shader Error')
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: film-15s
+          path: |
+            out/final.mp4
+            out/preview.mp4
+            out/_shadercheck.mp4
+            stills/
+            sound/mix_final.wav
+            sound/mix.wav
